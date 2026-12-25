@@ -13,6 +13,7 @@ class EspView(context: Context) : View(context) {
     var thickness = 3f
     var lines = true
     var color = Color.parseColor("#38E0A0")
+    var showTestBox = true
 
     var boxes: List<Pair<Vision.Box, Long>> = emptyList()
         set(value) {
@@ -32,9 +33,21 @@ class EspView(context: Context) : View(context) {
         color = Color.parseColor("#8038E0A0")
     }
 
+    private val testPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 6f
+        color = Color.RED
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (boxes.isEmpty() || width == 0 || height == 0) return
+        if (width == 0 || height == 0) return
+
+        if (showTestBox) {
+            canvas.drawRect(100f, 100f, 400f, 400f, testPaint)
+        }
+
+        if (boxes.isEmpty() || imgW <= 1 || imgH <= 1) return
 
         val sx = width.toFloat() / imgW
         val sy = height.toFloat() / imgH
