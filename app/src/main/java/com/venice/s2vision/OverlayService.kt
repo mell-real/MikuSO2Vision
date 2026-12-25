@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
@@ -27,7 +28,9 @@ import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.CompoundButton
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
@@ -41,6 +44,16 @@ class OverlayService : Service() {
         const val EXTRA_DATA = "data"
         private const val CH = "s2v"
         private const val NID = 0x52
+
+        private val COLOR_PRESETS = intArrayOf(
+            0xFF38E0A0.toInt(), // mint
+            0xFFFF3B30.toInt(), // red
+            0xFF00E5FF.toInt(), // cyan
+            0xFFFFD60A.toInt(), // yellow
+            0xFFAF52DE.toInt(), // purple
+            0xFFFFFFFF.toInt()  // white
+        )
+        private val COLOR_NAMES = arrayOf("Mint", "Red", "Cyan", "Yellow", "Purple", "White")
     }
 
     private lateinit var wm: WindowManager
@@ -49,6 +62,7 @@ class OverlayService : Service() {
     private var logo: LogoView? = null
     private var esp: EspView? = null
     private var menu: View? = null
+    private var menuTab = 0 // 0=ESP, 1=AIM, 2=MISC
 
     private var imgW = 1
     private var imgH = 1
@@ -149,12 +163,9 @@ class OverlayService : Service() {
             frames++
 
             boxes = found.map { it to now }
-
-            // передаём боксы в EspView
             esp?.boxes = boxes
             main.post { esp?.invalidate() }
 
-            // аимбот
             if (prefs.getBoolean("aimOn", false)) {
                 val aimDelay = prefs.getInt("aimDelay", 180)
                 if (now - lastAim >= aimDelay) {
@@ -248,7 +259,7 @@ class OverlayService : Service() {
         v.imgH = imgH
         v.thickness = prefs.getInt("thick", 3).toFloat()
         v.lines = prefs.getBoolean("lines", true)
-        v.color = prefs.getInt("color", 0xFF38E0A0.toInt())
+        v.color = prefs.getInt("color", COLOR_PRESETS[0])
 
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -306,55 +317,165 @@ class OverlayService : Service() {
     }
 
     private fun buildMenu(): View {
-        val box = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 24, 32, 24)
+            setPadding(24, 20, 24, 20)
             background = GradientDrawable().apply {
                 cornerRadius = 28f
                 setColor(0xF2101014.toInt())
-                setStroke(2, 0xFF38E0A0.toInt())
+                setStroke(2, COLOR_PRESETS[0])
             }
         }
 
-        box.addView(TextView(this).apply {
+        val title = TextView(this).apply {
             text = "S2VISION"
-            setTextColor(0xFF38E0A0.toInt())
+            setTextColor(COLOR_PRESETS[0])
             textSize = 16f
-            setPadding(0, 0, 0, 14)
-        })
+            setPadding(0, 0, 0, 10)
+        }
+        root.addView(title)
 
-        box.addView(toggle("ESP", "espOn", true) { on ->
-            esp?.visibility = if (on) View.VISIBLE else View.GONE
-        })
-        box.addView(toggle("Линии до центра", "lines", true) { on ->
-            esp?.lines = on
-            esp?.invalidate()
-        })
-        box.addView(slider("Толщина", "thick", 1, 10, 3) { v ->
-            esp?.thickness = v.toFloat()
-            esp?.invalidate()
-        })
-        box.addView(slider("Мин. площадь", "minArea", 100, 5000, 400) { })
-        box.addView(slider("H мин", "hMin", 0, 180, 0) { })
-        box.addView(slider("H макс", "hMax", 1, 180, 180) { })
-        box.addView(slider("S мин", "sMin", 0, 255, 120) { })
-        box.addView(slider("V мин", "vMin", 0, 255, 90) { })
+        // вкладки
+        val tabsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, 10)
+        }
+        val tabs = arrayOf("ESP", "AIM", "MISC")
+        val tabViews = arrayOfNulls<TextView>(3)
+        for (i in tabs.indices) {
+            val t = TextView(this).apply {
+                text = tabs[i]
+                textSize = 13f
+                setPadding(20, 8, 20, 8)
+                setTextColor(if (i == menuTab) COLOR_PRESETS[0] else 0xFFB8C4C0.toInt())
+                background = GradientDrawable().apply {
+                    cornerRadius = 14f
+                    setColor(if (i == menuTab) 0xFF1E2A26.toInt() else Color.TRANSPARENT)
+                }
+                setOnClickListener {
+                    menuTab = i
+                    refreshMenu()
+                }
+            }
+            tabViews[i] = t
+            tabsRow.addView(t)
+        }
+        root.addView(tabsRow)
 
-        box.addView(toggle("Aimbot", "aimOn", false) { })
-        box.addView(slider("Aimbot FOV", "aimFov", 100, 1200, 300) { })
-        box.addView(slider("Скорость", "aimSpeed", 20, 300, 90) { })
-        box.addView(slider("Задержка мс", "aimDelay", 50, 600, 180) { })
-        box.addView(slider("Точка Y %", "aimY", 0, 100, 40) { })
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        root.addView(content)
 
-        box.addView(TextView(this).apply {
+        fillTab(content)
+
+        root.addView(TextView(this).apply {
             text = "Скрыть"
             setTextColor(0xFFB8C4C0.toInt())
             textSize = 13f
-            setPadding(0, 18, 0, 0)
+            setPadding(0, 14, 0, 0)
             setOnClickListener { toggleMenu() }
         })
 
-        return box
+        return root
+    }
+
+    private fun refreshMenu() {
+        menu?.let {
+            runCatching { wm.removeView(it) }
+            menu = null
+            toggleMenu()
+        }
+    }
+
+    private fun fillTab(content: LinearLayout) {
+        content.removeAllViews()
+        when (menuTab) {
+            0 -> fillEspTab(content)
+            1 -> fillAimTab(content)
+            else -> fillMiscTab(content)
+        }
+    }
+
+    private fun fillEspTab(c: LinearLayout) {
+        c.addView(toggle("ESP", "espOn", true) { on ->
+            esp?.visibility = if (on) View.VISIBLE else View.GONE
+        })
+        c.addView(toggle("Линии до центра", "lines", true) { on ->
+            esp?.lines = on
+            esp?.invalidate()
+        })
+        c.addView(slider("Толщина", "thick", 1, 10, 3) { v ->
+            esp?.thickness = v.toFloat()
+            esp?.invalidate()
+        })
+        c.addView(colorPicker("Цвет ESP", "color") { col ->
+            esp?.color = col
+            esp?.invalidate()
+        })
+        c.addView(slider("Мин. площадь", "minArea", 100, 5000, 400) { })
+        c.addView(slider("H мин", "hMin", 0, 180, 0) { })
+        c.addView(slider("H макс", "hMax", 1, 180, 180) { })
+        c.addView(slider("S мин", "sMin", 0, 255, 120) { })
+        c.addView(slider("V мин", "vMin", 0, 255, 90) { })
+    }
+
+    private fun fillAimTab(c: LinearLayout) {
+        c.addView(toggle("Aimbot", "aimOn", false) { })
+        c.addView(slider("FOV", "aimFov", 100, 1200, 300) { })
+        c.addView(slider("Скорость", "aimSpeed", 20, 300, 90) { })
+        c.addView(slider("Задержка мс", "aimDelay", 50, 600, 180) { })
+        c.addView(slider("Точка Y %", "aimY", 0, 100, 40) { })
+    }
+
+    private fun fillMiscTab(c: LinearLayout) {
+        c.addView(TextView(this).apply {
+            text = "Кадров: $frames"
+            setTextColor(0xFFB8C4C0.toInt())
+            textSize = 12f
+            setPadding(0, 4, 0, 4)
+        })
+        c.addView(TextView(this).apply {
+            text = "Целей: ${boxes.size}"
+            setTextColor(0xFFB8C4C0.toInt())
+            textSize = 12f
+            setPadding(0, 4, 0, 4)
+        })
+        c.addView(slider("Интервал мс", "interval", 30, 200, 60) { })
+    }
+
+    private fun colorPicker(title: String, key: String, onChange: (Int) -> Unit): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 10, 0, 0)
+        }
+        row.addView(TextView(this).apply {
+            text = "$title: ${COLOR_NAMES[prefs.getInt(key, 0).coerceIn(0, COLOR_PRESETS.size - 1)]}"
+            setTextColor(0xFFB8C4C0.toInt())
+            textSize = 12f
+        })
+        val swatches = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 6, 0, 0)
+        }
+        for (i in COLOR_PRESETS.indices) {
+            val sw = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(44, 44).apply { setMargins(4, 0, 4, 0) }
+                background = GradientDrawable().apply {
+                    cornerRadius = 10f
+                    setColor(COLOR_PRESETS[i])
+                    setStroke(if (prefs.getInt(key, 0) == i) 3 else 1, 0xFFFFFFFF.toInt())
+                }
+                setOnClickListener {
+                    prefs.edit().putInt(key, i).apply()
+                    onChange(COLOR_PRESETS[i])
+                    refreshMenu()
+                }
+            }
+            swatches.addView(sw)
+        }
+        row.addView(swatches)
+        return row
     }
 
     private fun toggle(title: String, key: String, def: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
