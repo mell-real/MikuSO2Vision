@@ -19,6 +19,11 @@ class S2Accessibility : AccessibilityService() {
         private var inst: S2Accessibility? = null
         private val main = Handler(Looper.getMainLooper())
 
+        // Для совместимости с кодом OverlayService
+        var instance: S2Accessibility?
+            get() = inst
+            set(value) { inst = value }
+
         fun enabled(ctx: Context): Boolean {
             if (inst != null) return true
 
@@ -44,7 +49,30 @@ class S2Accessibility : AccessibilityService() {
                 runCatching { s.dispatchGesture(g, null, null) }
             }
         }
+
+        // Плавное наведение прицела: свайп от центра/прошлой точки к цели
+        fun aimAt(x: Float, y: Float, durationMs: Long = 90) {
+            val s = inst ?: return
+            main.post {
+                val dm = s.resources.displayMetrics
+                val startX = s.lastX.takeIf { it >= 0f } ?: (dm.widthPixels / 2f)
+                val startY = s.lastY.takeIf { it >= 0f } ?: (dm.heightPixels / 2f)
+                val path = Path().apply {
+                    moveTo(startX, startY)
+                    lineTo(x, y)
+                }
+                val g = GestureDescription.Builder()
+                    .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs.coerceAtLeast(16)))
+                    .build()
+                runCatching { s.dispatchGesture(g, null, null) }
+                s.lastX = x
+                s.lastY = y
+            }
+        }
     }
+
+    private var lastX = -1f
+    private var lastY = -1f
 
     override fun onServiceConnected() {
         super.onServiceConnected()
