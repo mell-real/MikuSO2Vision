@@ -10,7 +10,6 @@ import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.max
-import kotlin.math.min
 
 object Vision {
 
@@ -22,7 +21,8 @@ object Vision {
         hMin: Int,
         hMax: Int,
         sMin: Int,
-        vMin: Int
+        vMin: Int,
+        maskOut: Bitmap? = null
     ): List<Box> {
         val src = Mat()
         Utils.bitmapToMat(bmp, src)
@@ -42,6 +42,13 @@ object Vision {
         val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0))
         Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_CLOSE, kernel)
         Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_OPEN, kernel)
+
+        if (maskOut != null) {
+            val rgba = Mat()
+            Imgproc.cvtColor(mask, rgba, Imgproc.COLOR_GRAY2RGBA)
+            Utils.matToBitmap(rgba, maskOut)
+            rgba.release()
+        }
 
         val contours = ArrayList<MatOfPoint>()
         val hierarchy = Mat()
