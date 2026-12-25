@@ -19,19 +19,16 @@ class S2Accessibility : AccessibilityService() {
         private var inst: S2Accessibility? = null
         private val main = Handler(Looper.getMainLooper())
 
-        // Для совместимости с кодом OverlayService
         var instance: S2Accessibility?
             get() = inst
             set(value) { inst = value }
 
         fun enabled(ctx: Context): Boolean {
             if (inst != null) return true
-
             val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
             val listed = am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
                 ?.any { it.resolveInfo?.serviceInfo?.packageName == ctx.packageName }
             if (listed == true) return true
-
             val flat = Settings.Secure.getString(
                 ctx.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
@@ -50,7 +47,6 @@ class S2Accessibility : AccessibilityService() {
             }
         }
 
-        // Плавное наведение прицела: свайп от центра/прошлой точки к цели
         fun aimAt(x: Float, y: Float, durationMs: Long = 90) {
             val s = inst ?: return
             main.post {
@@ -80,7 +76,6 @@ class S2Accessibility : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
-
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
