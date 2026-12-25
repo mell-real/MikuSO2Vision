@@ -27,15 +27,17 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.CompoundButton
-import android.widget.HorizontalScrollView
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import kotlin.math.hypot
+import kotlin.math.min
 
 class OverlayService : Service() {
 
@@ -46,12 +48,12 @@ class OverlayService : Service() {
         private const val NID = 0x52
 
         private val COLOR_PRESETS = intArrayOf(
-            0xFF38E0A0.toInt(), // mint
-            0xFFFF3B30.toInt(), // red
-            0xFF00E5FF.toInt(), // cyan
-            0xFFFFD60A.toInt(), // yellow
-            0xFFAF52DE.toInt(), // purple
-            0xFFFFFFFF.toInt()  // white
+            0xFF38E0A0.toInt(),
+            0xFFFF3B30.toInt(),
+            0xFF00E5FF.toInt(),
+            0xFFFFD60A.toInt(),
+            0xFFAF52DE.toInt(),
+            0xFFFFFFFF.toInt()
         )
         private val COLOR_NAMES = arrayOf("Mint", "Red", "Cyan", "Yellow", "Purple", "White")
     }
@@ -61,8 +63,10 @@ class OverlayService : Service() {
 
     private var logo: LogoView? = null
     private var esp: EspView? = null
+    private var maskPreview: MaskPreviewView? = null
+    private var maskBitmap: Bitmap? = null
     private var menu: View? = null
-    private var menuTab = 0 // 0=ESP, 1=AIM, 2=MISC
+    private var menuTab = 0
 
     private var imgW = 1
     private var imgH = 1
@@ -151,13 +155,15 @@ class OverlayService : Service() {
             lastFrame = now
 
             val bmp = toBitmap(img)
+
             val found = Vision.detect(
                 bmp,
-                prefs.getInt("minArea", 400).toDouble(),
+                prefs.getInt("minArea", 1500).toDouble(),
                 prefs.getInt("hMin", 0),
-                prefs.getInt("hMax", 180),
-                prefs.getInt("sMin", 120),
-                prefs.getInt("vMin", 90)
+                prefs.getInt("hMax", 20),
+                prefs.getInt("sMin", 150),
+                prefs.getInt("vMin", 100),
+                maskBitmap
             )
             bmp.recycle()
             frames++
@@ -165,6 +171,7 @@ class OverlayService : Service() {
             boxes = found.map { it to now }
             esp?.boxes = boxes
             main.post { esp?.invalidate() }
+            main.post { maskPreview?.bitmap = maskBitmap }
 
             if (prefs.getBoolean("aimOn", false)) {
                 val aimDelay = prefs.getInt("aimDelay", 180)
@@ -182,6 +189,10 @@ class OverlayService : Service() {
                         }
                     }
                 }
+            }
+
+            if (frames % 30 == 0L) {
+                android.util.Log.d("S2V", "frames=$frames boxes=${found.size} img=${imgW}x${imgH}")
             }
         } catch (_: Throwable) {
         } finally {
@@ -259,7 +270,8 @@ class OverlayService : Service() {
         v.imgH = imgH
         v.thickness = prefs.getInt("thick", 3).toFloat()
         v.lines = prefs.getBoolean("lines", true)
-        v.color = prefs.getInt("color", COLOR_PRESETS[0])
+        v.color = COLOR_PRESETS[prefs.getInt("colorIdx", 0).coerceIn(0, COLOR_PRESETS.size - 1)]
+        v.showTestBox = prefs.getBoolean("testBox", true)
 
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -317,33 +329,41 @@ class OverlayService : Service() {
     }
 
     private fun buildMenu(): View {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 20, 24, 20)
+        val dm = resources.displayMetrics
+        val side = (min(dm.widthPixels, dm.heightPixels) * 0.62f).toInt()
+
+        val root = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(side, side)
             background = GradientDrawable().apply {
                 cornerRadius = 28f
                 setColor(0xF2101014.toInt())
                 setStroke(2, COLOR_PRESETS[0])
             }
+            setPadding(20, 16, 20, 16)
         }
 
-        val title = TextView(this).apply {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        col.addView(TextView(this).apply {
             text = "S2VISION"
             setTextColor(COLOR_PRESETS[0])
             textSize = 16f
             setPadding(0, 0, 0, 10)
-        }
-        root.addView(title)
+        })
 
-        // вкладки
         val tabsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, 10)
         }
         val tabs = arrayOf("ESP", "AIM", "MISC")
-        val tabViews = arrayOfNulls<TextView>(3)
         for (i in tabs.indices) {
-            val t = TextView(this).apply {
+            tabsRow.addView(TextView(this).apply {
                 text = tabs[i]
                 textSize = 13f
                 setPadding(20, 8, 20, 8)
@@ -356,27 +376,34 @@ class OverlayService : Service() {
                     menuTab = i
                     refreshMenu()
                 }
-            }
-            tabViews[i] = t
-            tabsRow.addView(t)
+            })
         }
-        root.addView(tabsRow)
+        col.addView(tabsRow)
 
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        root.addView(content)
+        scroll.addView(content)
+        col.addView(scroll)
 
         fillTab(content)
 
-        root.addView(TextView(this).apply {
+        col.addView(TextView(this).apply {
             text = "Скрыть"
             setTextColor(0xFFB8C4C0.toInt())
             textSize = 13f
-            setPadding(0, 14, 0, 0)
+            setPadding(0, 12, 0, 0)
             setOnClickListener { toggleMenu() }
         })
 
+        root.addView(col)
         return root
     }
 
@@ -409,15 +436,15 @@ class OverlayService : Service() {
             esp?.thickness = v.toFloat()
             esp?.invalidate()
         })
-        c.addView(colorPicker("Цвет ESP", "color") { col ->
+        c.addView(colorPicker("Цвет ESP", "colorIdx") { col ->
             esp?.color = col
             esp?.invalidate()
         })
-        c.addView(slider("Мин. площадь", "minArea", 100, 5000, 400) { })
+        c.addView(slider("Мин. площадь", "minArea", 100, 5000, 1500) { })
         c.addView(slider("H мин", "hMin", 0, 180, 0) { })
-        c.addView(slider("H макс", "hMax", 1, 180, 180) { })
-        c.addView(slider("S мин", "sMin", 0, 255, 120) { })
-        c.addView(slider("V мин", "vMin", 0, 255, 90) { })
+        c.addView(slider("H макс", "hMax", 1, 180, 20) { })
+        c.addView(slider("S мин", "sMin", 0, 255, 150) { })
+        c.addView(slider("V мин", "vMin", 0, 255, 100) { })
     }
 
     private fun fillAimTab(c: LinearLayout) {
@@ -442,6 +469,13 @@ class OverlayService : Service() {
             setPadding(0, 4, 0, 4)
         })
         c.addView(slider("Интервал мс", "interval", 30, 200, 60) { })
+        c.addView(toggle("Тестовый квадрат", "testBox", true) { on ->
+            esp?.showTestBox = on
+            esp?.invalidate()
+        })
+        c.addView(toggle("Предпросмотр HSV", "maskPreview", true) { on ->
+            maskPreview?.visibility = if (on) View.VISIBLE else View.GONE
+        })
     }
 
     private fun colorPicker(title: String, key: String, onChange: (Int) -> Unit): LinearLayout {
@@ -449,8 +483,9 @@ class OverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 10, 0, 0)
         }
+        val idx = prefs.getInt(key, 0).coerceIn(0, COLOR_PRESETS.size - 1)
         row.addView(TextView(this).apply {
-            text = "$title: ${COLOR_NAMES[prefs.getInt(key, 0).coerceIn(0, COLOR_PRESETS.size - 1)]}"
+            text = "$title: ${COLOR_NAMES[idx]}"
             setTextColor(0xFFB8C4C0.toInt())
             textSize = 12f
         })
@@ -459,20 +494,19 @@ class OverlayService : Service() {
             setPadding(0, 6, 0, 0)
         }
         for (i in COLOR_PRESETS.indices) {
-            val sw = View(this).apply {
+            swatches.addView(View(this).apply {
                 layoutParams = LinearLayout.LayoutParams(44, 44).apply { setMargins(4, 0, 4, 0) }
                 background = GradientDrawable().apply {
                     cornerRadius = 10f
                     setColor(COLOR_PRESETS[i])
-                    setStroke(if (prefs.getInt(key, 0) == i) 3 else 1, 0xFFFFFFFF.toInt())
+                    setStroke(if (idx == i) 3 else 1, 0xFFFFFFFF.toInt())
                 }
                 setOnClickListener {
                     prefs.edit().putInt(key, i).apply()
                     onChange(COLOR_PRESETS[i])
                     refreshMenu()
                 }
-            }
-            swatches.addView(sw)
+            })
         }
         row.addView(swatches)
         return row
