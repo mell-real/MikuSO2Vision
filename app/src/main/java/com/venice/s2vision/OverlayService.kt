@@ -32,6 +32,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import kotlin.math.hypot
 
 class OverlayService : Service() {
 
@@ -61,6 +62,7 @@ class OverlayService : Service() {
     private var frameHandler: Handler? = null
 
     private var lastFrame = 0L
+    private var lastAim = 0L
     private var frames = 0L
     private var boxes: List<Pair<Vision.Box, Long>> = emptyList()
 
@@ -150,9 +152,38 @@ class OverlayService : Service() {
 
             boxes = found.map { it to now }
             main.post { esp?.invalidate() }
+
+            if (prefs.getBoolean("aimOn", false)) {
+                val aimDelay = prefs.getInt("aimDelay", 180)
+                if (now - lastAim >= aimDelay) {
+                    val box = pickTarget(found)
+                    if (box != null) {
+                        val cx = box.x + box.w / 2f
+                        val cy = box.y + box.h * prefs.getInt("aimY", 40) / 100f
+                        val dur = prefs.getInt("aimSpeed", 90).toLong()
+                        val fov = prefs.getInt("aimFov", 300).toFloat()
+                        val dist = hypot(cx - imgW / 2f, cy - imgH / 2f)
+                        if (dist <= fov) {
+                            main.post { S2Accessibility.instance?.aimAt(cx, cy, dur) }
+                            lastAim = now
+                        }
+                    }
+                }
+            }
         } catch (_: Throwable) {
         } finally {
             img.close()
+        }
+    }
+
+    private fun pickTarget(list: List<Vision.Box>): Vision.Box? {
+        if (list.isEmpty()) return null
+        val cx = imgW / 2f
+        val cy = imgH / 2f
+        return list.minByOrNull { b ->
+            val bx = b.x + b.w / 2f
+            val by = b.y + b.h / 2f
+            hypot(bx - cx, by - cy)
         }
     }
 
@@ -196,7 +227,7 @@ class OverlayService : Service() {
         }
         val n = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else Notification.Builder(this))
             .setContentTitle("S2Vision")
-            .setContentText("ESP активен")
+            .setContentText("ESP + Aimbot активен")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
@@ -307,6 +338,13 @@ class OverlayService : Service() {
         })
         box.addView(slider("Мин. площадь", "minArea", 100, 5000, 400) { })
         box.addView(slider("Оттенок", "hMax", 1, 180, 180) { })
+
+        // ---- AIMBOT ----
+        box.addView(toggle("Aimbot", "aimOn", false) { })
+        box.addView(slider("Aimbot FOV", "aimFov", 100, 1200, 300) { })
+        box.addView(slider("Скорость", "aimSpeed", 20, 300, 90) { })
+        box.addView(slider("Задержка мс", "aimDelay", 50, 600, 180) { })
+        box.addView(slider("Точка Y %", "aimY", 0, 100, 40) { })
 
         box.addView(TextView(this).apply {
             text = "Скрыть"
