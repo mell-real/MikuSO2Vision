@@ -631,3 +631,5 @@ class OverlayService : Service() {
         maskPreview = null
         super.onDestroy()
     }
+}
+            
