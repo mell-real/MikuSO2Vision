@@ -44,6 +44,8 @@ class EspView(context: Context) : View(context) {
         if (width == 0 || height == 0) return
 
         if (showTestBox) {
+            testPaint.color = color
+            testPaint.strokeWidth = thickness
             canvas.drawRect(100f, 100f, 400f, 400f, testPaint)
         }
 
