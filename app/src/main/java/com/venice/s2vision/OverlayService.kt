@@ -27,7 +27,6 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.CompoundButton
 import android.widget.FrameLayout
@@ -95,8 +94,14 @@ class OverlayService : Service() {
                 runCatching { org.opencv.android.OpenCVLoader.initDebug() }.getOrDefault(false)
         if (!ok) stopSelf()
 
+        val m = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(m)
+        maskBitmap = Bitmap.createBitmap(m.widthPixels, m.heightPixels, Bitmap.Config.ARGB_8888)
+
         addEsp()
         addLogo()
+        addMaskPreview()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -159,6 +164,13 @@ class OverlayService : Service() {
             val found = Vision.detect(
                 bmp,
                 prefs.getInt("minArea", 1500).toDouble(),
+                prefs.getBoolean("useRgb", true),
+                prefs.getInt("rMin", 180),
+                prefs.getInt("rMax", 255),
+                prefs.getInt("gMin", 0),
+                prefs.getInt("gMax", 140),
+                prefs.getInt("bMin", 0),
+                prefs.getInt("bMax", 100),
                 prefs.getInt("hMin", 0),
                 prefs.getInt("hMax", 20),
                 prefs.getInt("sMin", 150),
@@ -244,11 +256,11 @@ class OverlayService : Service() {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             if (nm.getNotificationChannel(CH) == null) {
-                nm.createNotificationChannel(NotificationChannel(CH, "S2Vision", NotificationManager.IMPORTANCE_LOW))
+                nm.createNotificationChannel(NotificationChannel(CH, "MikuSO2Vision", NotificationManager.IMPORTANCE_LOW))
             }
         }
         val n = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else Notification.Builder(this))
-            .setContentTitle("S2Vision")
+            .setContentTitle("MikuSO2Vision")
             .setContentText("ESP + Aimbot активен")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
@@ -271,7 +283,7 @@ class OverlayService : Service() {
         v.thickness = prefs.getInt("thick", 3).toFloat()
         v.lines = prefs.getBoolean("lines", true)
         v.color = COLOR_PRESETS[prefs.getInt("colorIdx", 0).coerceIn(0, COLOR_PRESETS.size - 1)]
-        v.showTestBox = prefs.getBoolean("testBox", true)
+        v.showTestBox = prefs.getBoolean("testBox", false)
 
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -285,6 +297,23 @@ class OverlayService : Service() {
         lp.gravity = Gravity.TOP or Gravity.START
         runCatching { wm.addView(v, lp) }
         esp = v
+    }
+
+    private fun addMaskPreview() {
+        if (maskPreview != null) return
+        val v = MaskPreviewView(this)
+        val lp = WindowManager.LayoutParams(
+            260, 260,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.TOP or Gravity.END
+        lp.x = 16
+        lp.y = 120
+        runCatching { wm.addView(v, lp) }
+        maskPreview = v
     }
 
     private fun addLogo() {
@@ -351,7 +380,7 @@ class OverlayService : Service() {
         }
 
         col.addView(TextView(this).apply {
-            text = "S2VISION"
+            text = "MIKUSO2VISION"
             setTextColor(COLOR_PRESETS[0])
             textSize = 16f
             setPadding(0, 0, 0, 10)
@@ -379,6 +408,15 @@ class OverlayService : Service() {
             })
         }
         col.addView(tabsRow)
+
+        val preview = MaskPreviewView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (side * 0.30f).toInt()
+            )
+            bitmap = maskBitmap
+        }
+        col.addView(preview)
 
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -440,6 +478,13 @@ class OverlayService : Service() {
             esp?.color = col
             esp?.invalidate()
         })
+        c.addView(toggle("RGB-режим", "useRgb", true) { })
+        c.addView(slider("R мин", "rMin", 0, 255, 180) { })
+        c.addView(slider("R макс", "rMax", 0, 255, 255) { })
+        c.addView(slider("G мин", "gMin", 0, 255, 0) { })
+        c.addView(slider("G макс", "gMax", 0, 255, 140) { })
+        c.addView(slider("B мин", "bMin", 0, 255, 0) { })
+        c.addView(slider("B макс", "bMax", 0, 255, 100) { })
         c.addView(slider("Мин. площадь", "minArea", 100, 5000, 1500) { })
         c.addView(slider("H мин", "hMin", 0, 180, 0) { })
         c.addView(slider("H макс", "hMax", 1, 180, 20) { })
@@ -469,11 +514,11 @@ class OverlayService : Service() {
             setPadding(0, 4, 0, 4)
         })
         c.addView(slider("Интервал мс", "interval", 30, 200, 60) { })
-        c.addView(toggle("Тестовый квадрат", "testBox", true) { on ->
+        c.addView(toggle("Тестовый квадрат", "testBox", false) { on ->
             esp?.showTestBox = on
             esp?.invalidate()
         })
-        c.addView(toggle("Предпросмотр HSV", "maskPreview", true) { on ->
+        c.addView(toggle("Превью маски", "maskPreview", true) { on ->
             maskPreview?.visibility = if (on) View.VISIBLE else View.GONE
         })
     }
@@ -579,9 +624,10 @@ class OverlayService : Service() {
         esp?.let { runCatching { wm.removeView(it) } }
         logo?.let { runCatching { wm.removeView(it) } }
         menu?.let { runCatching { wm.removeView(it) } }
+        maskPreview?.let { runCatching { wm.removeView(it) } }
         esp = null
         logo = null
         menu = null
+        maskPreview = null
         super.onDestroy()
     }
-}
