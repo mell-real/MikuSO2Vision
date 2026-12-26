@@ -38,15 +38,23 @@ class MainActivity : Activity() {
         }
 
         col.addView(TextView(this).apply {
-            text = "S2VISION"
+            text = "MIKUSO2VISION"
             setTextColor(OK)
             textSize = 22f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 32)
         })
 
-        accStatus = statusRow(col, "Accessibility")
-        ovlStatus = statusRow(col, "Overlay")
+        col.addView(TextView(this).apply {
+            text = "Настрой разрешения, затем запусти оверлей."
+            setTextColor(Color.parseColor("#B8C4C0"))
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(12, 0, 12, 24)
+        })
+
+        accStatus = statusRow(col, "Спец. возможности")
+        ovlStatus = statusRow(col, "Оверлей")
 
         col.addView(space(28))
 
