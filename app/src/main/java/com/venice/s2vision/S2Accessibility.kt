@@ -36,17 +36,6 @@ class S2Accessibility : AccessibilityService() {
             return flat.split(':').any { it.substringBefore('/') == ctx.packageName }
         }
 
-        fun tap(x: Float, y: Float) {
-            val s = inst ?: return
-            main.post {
-                val path = Path().apply { moveTo(x, y) }
-                val g = GestureDescription.Builder()
-                    .addStroke(GestureDescription.StrokeDescription(path, 0, 40))
-                    .build()
-                runCatching { s.dispatchGesture(g, null, null) }
-            }
-        }
-
         fun aimAt(x: Float, y: Float, durationMs: Long = 90) {
             val s = inst ?: return
             main.post {
