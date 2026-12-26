@@ -1,6 +1,7 @@
 package com.venice.s2vision
 
 import android.annotation.SuppressLint
+import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -66,6 +67,7 @@ class OverlayService : Service() {
     private var maskBitmap: Bitmap? = null
     private var menu: View? = null
     private var menuTab = 0
+    private var borderAnimator: ValueAnimator? = null
 
     private var imgW = 1
     private var imgH = 1
@@ -340,6 +342,8 @@ class OverlayService : Service() {
     private fun toggleMenu() {
         val cur = menu
         if (cur != null) {
+            borderAnimator?.cancel()
+            borderAnimator = null
             runCatching { wm.removeView(cur) }
             menu = null
             return
@@ -355,6 +359,22 @@ class OverlayService : Service() {
         lp.gravity = Gravity.CENTER
         runCatching { wm.addView(v, lp) }
         menu = v
+        animateMenuBorder(v)
+    }
+
+    private fun animateMenuBorder(view: View) {
+        borderAnimator?.cancel()
+        val drawable = view.background as? GradientDrawable ?: return
+        borderAnimator = ValueAnimator.ofArgb(0xFFFF354D.toInt(), Color.WHITE).apply {
+            duration = 1100L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            addUpdateListener { animation ->
+                drawable.setStroke(2, animation.animatedValue as Int)
+                view.invalidate()
+            }
+            start()
+        }
     }
 
     private fun buildMenu(): View {
@@ -715,6 +735,8 @@ class OverlayService : Service() {
         frameHandler = null
         esp?.let { runCatching { wm.removeView(it) } }
         logo?.let { runCatching { wm.removeView(it) } }
+        borderAnimator?.cancel()
+        borderAnimator = null
         menu?.let { runCatching { wm.removeView(it) } }
         maskPreview?.let { runCatching { wm.removeView(it) } }
         esp = null
