@@ -512,6 +512,7 @@ class OverlayService : Service() {
         left.addView(toggle("Показывать ESP", "espOn", true) { on ->
             esp?.visibility = if (on) View.VISIBLE else View.GONE
         })
+
         left.addView(toggle("Линии до центра", "lines", true) { on ->
             esp?.lines = on
             esp?.invalidate()
@@ -525,6 +526,19 @@ class OverlayService : Service() {
             esp?.invalidate()
         })
         left.addView(slider("Мин. площадь", "minArea", 100, 5000, 1500) { })
+
+        left.addView(sectionTitle("Демо силуэта"))
+        left.addView(hint("Только декоративный предпросмотр синтетической фигуры. Не анализирует игровой экран."))
+        val silhouettePreview = SilhouettePreviewView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 190
+            ).apply { topMargin = 6; bottomMargin = 8 }
+            visibility = if (prefs.getBoolean("silhouettePreview", true)) View.VISIBLE else View.GONE
+        }
+        left.addView(toggle("Показывать силуэт", "silhouettePreview", true) { on ->
+            silhouettePreview.visibility = if (on) View.VISIBLE else View.GONE
+        })
+        left.addView(silhouettePreview)
 
         right.addView(TextView(this).apply {
             text = "RGB • ДИАПАЗОН"
