@@ -52,7 +52,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: MikuSO2Vision-debug-apk
+          name: MikuSO2Vision-apk
           path: MikuSO2Vision.apk
       - name: Publish latest APK release
         if: github.event_name != 'pull_request' && env.HAS_RELEASE_KEY == 'true'
