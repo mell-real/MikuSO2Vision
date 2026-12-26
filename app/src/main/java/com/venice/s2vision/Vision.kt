@@ -18,26 +18,40 @@ object Vision {
     fun detect(
         bmp: Bitmap,
         minArea: Double,
-        hMin: Int,
-        hMax: Int,
-        sMin: Int,
-        vMin: Int,
+        useRgb: Boolean,
+        rMin: Int, rMax: Int,
+        gMin: Int, gMax: Int,
+        bMin: Int, bMax: Int,
+        hMin: Int, hMax: Int,
+        sMin: Int, vMin: Int,
         maskOut: Bitmap? = null
     ): List<Box> {
         val src = Mat()
         Utils.bitmapToMat(bmp, src)
 
-        val hsv = Mat()
-        Imgproc.cvtColor(src, hsv, Imgproc.COLOR_RGBA2RGB)
-        Imgproc.cvtColor(hsv, hsv, Imgproc.COLOR_RGB2HSV)
-
         val mask = Mat()
-        Core.inRange(
-            hsv,
-            Scalar(hMin.toDouble(), sMin.toDouble(), vMin.toDouble()),
-            Scalar(hMax.toDouble(), 255.0, 255.0),
-            mask
-        )
+        if (useRgb) {
+            val rgb = Mat()
+            Imgproc.cvtColor(src, rgb, Imgproc.COLOR_RGBA2RGB)
+            Core.inRange(
+                rgb,
+                Scalar(rMin.toDouble(), gMin.toDouble(), bMin.toDouble()),
+                Scalar(rMax.toDouble(), gMax.toDouble(), bMax.toDouble()),
+                mask
+            )
+            rgb.release()
+        } else {
+            val hsv = Mat()
+            Imgproc.cvtColor(src, hsv, Imgproc.COLOR_RGBA2RGB)
+            Imgproc.cvtColor(hsv, hsv, Imgproc.COLOR_RGB2HSV)
+            Core.inRange(
+                hsv,
+                Scalar(hMin.toDouble(), sMin.toDouble(), vMin.toDouble()),
+                Scalar(hMax.toDouble(), 255.0, 255.0),
+                mask
+            )
+            hsv.release()
+        }
 
         val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0))
         Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_CLOSE, kernel)
@@ -66,7 +80,6 @@ object Vision {
         }
 
         src.release()
-        hsv.release()
         mask.release()
         hierarchy.release()
         contours.forEach { it.release() }
