@@ -13,7 +13,7 @@ class EspView(context: Context) : View(context) {
     var thickness = 3f
     var lines = true
     var color = Color.parseColor("#38E0A0")
-    var showTestBox = true
+    var showTestBox = false
 
     var boxes: List<Pair<Vision.Box, Long>> = emptyList()
         set(value) {
@@ -53,6 +53,7 @@ class EspView(context: Context) : View(context) {
         val sy = height.toFloat() / imgH
         paint.strokeWidth = thickness
         paint.color = color
+        linePaint.color = Color.argb(128, Color.red(color), Color.green(color), Color.blue(color))
 
         val cx = width / 2f
         val cy = height / 2f
