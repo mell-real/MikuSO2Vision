@@ -36,6 +36,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: MikuSO2Vision build #${{ github.run_number }}
+          name: 'MikuSO2Vision build #${{ github.run_number }}'
           make_latest: true
           files: MikuSO2Vision.apk
