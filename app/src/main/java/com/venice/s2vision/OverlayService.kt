@@ -54,7 +54,7 @@ class OverlayService : Service() {
             0xFFAF52DE.toInt(),
             0xFFFFFFFF.toInt()
         )
-        private val COLOR_NAMES = arrayOf("Mint", "Red", "Cyan", "Yellow", "Purple", "White")
+        private val COLOR_NAMES = arrayOf("Мятный", "Красный", "Голубой", "Жёлтый", "Фиолетовый", "Белый")
     }
 
     private lateinit var wm: WindowManager
@@ -463,7 +463,9 @@ class OverlayService : Service() {
     }
 
     private fun fillEspTab(c: LinearLayout) {
-        c.addView(toggle("ESP", "espOn", true) { on ->
+        c.addView(hint("ESP отображает найденные цветовые области поверх экрана. Начни с выбора цвета и включённого RGB-режима."))
+        c.addView(sectionTitle("Внешний вид"))
+        c.addView(toggle("Показывать ESP", "espOn", true) { on ->
             esp?.visibility = if (on) View.VISIBLE else View.GONE
         })
         c.addView(toggle("Линии до центра", "lines", true) { on ->
@@ -474,11 +476,13 @@ class OverlayService : Service() {
             esp?.thickness = v.toFloat()
             esp?.invalidate()
         })
-        c.addView(colorPicker("Цвет ESP", "colorIdx") { col ->
+        c.addView(colorPicker("Цвет рамок", "colorIdx") { col ->
             esp?.color = col
             esp?.invalidate()
         })
-        c.addView(toggle("RGB-режим", "useRgb", true) { })
+        c.addView(sectionTitle("Распознавание цвета"))
+        c.addView(hint("RGB задаёт диапазоны красного, зелёного и синего. Если переключить режим, используются параметры HSV ниже."))
+        c.addView(toggle("Использовать RGB", "useRgb", true) { })
         c.addView(slider("R мин", "rMin", 0, 255, 180) { })
         c.addView(slider("R макс", "rMax", 0, 255, 255) { })
         c.addView(slider("G мин", "gMin", 0, 255, 0) { })
@@ -493,7 +497,8 @@ class OverlayService : Service() {
     }
 
     private fun fillAimTab(c: LinearLayout) {
-        c.addView(toggle("Aimbot", "aimOn", false) { })
+        c.addView(hint("Настройки вкладки AIM. Меняй параметры постепенно: FOV задаёт область вокруг центра, а задержка — интервал обновления."))
+        c.addView(toggle("Автонаведение", "aimOn", false) { })
         c.addView(slider("FOV", "aimFov", 100, 1200, 300) { })
         c.addView(slider("Скорость", "aimSpeed", 20, 300, 90) { })
         c.addView(slider("Задержка мс", "aimDelay", 50, 600, 180) { })
@@ -501,6 +506,8 @@ class OverlayService : Service() {
     }
 
     private fun fillMiscTab(c: LinearLayout) {
+        c.addView(hint("Дополнительные параметры, диагностика и отображение тестовых элементов."))
+        c.addView(sectionTitle("Статистика"))
         c.addView(TextView(this).apply {
             text = "Кадров: $frames"
             setTextColor(0xFFB8C4C0.toInt())
@@ -513,6 +520,7 @@ class OverlayService : Service() {
             textSize = 12f
             setPadding(0, 4, 0, 4)
         })
+        c.addView(sectionTitle("Отладка и отображение"))
         c.addView(slider("Интервал мс", "interval", 30, 200, 60) { })
         c.addView(toggle("Тестовый квадрат", "testBox", false) { on ->
             esp?.showTestBox = on
@@ -521,6 +529,20 @@ class OverlayService : Service() {
         c.addView(toggle("Превью маски", "maskPreview", true) { on ->
             maskPreview?.visibility = if (on) View.VISIBLE else View.GONE
         })
+    }
+
+    private fun sectionTitle(title: String): TextView = TextView(this).apply {
+        text = title.uppercase()
+        setTextColor(COLOR_PRESETS[0])
+        textSize = 11f
+        setPadding(0, 14, 0, 4)
+    }
+
+    private fun hint(message: String): TextView = TextView(this).apply {
+        text = message
+        setTextColor(0xFF9BA8A4.toInt())
+        textSize = 11f
+        setPadding(0, 2, 0, 12)
     }
 
     private fun colorPicker(title: String, key: String, onChange: (Int) -> Unit): LinearLayout {
