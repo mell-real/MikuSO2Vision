@@ -33,10 +33,16 @@ class SilhouettePreviewView(context: Context) : View(context) {
     }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 11f
+        strokeWidth = 13f
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = Color.argb(55, 255, 53, 77)
+        color = Color.argb(70, 255, 53, 77)
+    }
+    private val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 4f
+        strokeCap = Paint.Cap.ROUND
+        color = Color.WHITE
     }
 
     private var borderColor = 0xFFFF354D.toInt()
@@ -78,7 +84,12 @@ class SilhouettePreviewView(context: Context) : View(context) {
             style = Paint.Style.FILL
         }
         canvas.drawRoundRect(card, 18f, 18f, bg)
+        glowPaint.color = Color.argb(
+            95, Color.red(borderColor), Color.green(borderColor), Color.blue(borderColor)
+        )
         borderPaint.color = borderColor
+        borderPaint.strokeWidth = 3.5f
+        canvas.drawRoundRect(card, 18f, 18f, glowPaint)
         canvas.drawRoundRect(card, 18f, 18f, borderPaint)
 
         // A generic mannequin-like diagram, drawn locally for UI demonstration only.
@@ -121,10 +132,25 @@ class SilhouettePreviewView(context: Context) : View(context) {
         canvas.drawPath(legs, glowPaint)
         canvas.drawPath(legs, figurePaint)
 
-        // The animated frame encloses the complete synthetic figure.
+        // Animated red/white glow and four clean corner brackets frame only
+        // this locally drawn synthetic mannequin.
+        val silhouetteFrame = RectF(-52f, -8f, 52f, 160f)
+        glowPaint.strokeWidth = 12f
+        canvas.drawRoundRect(silhouetteFrame, 12f, 12f, glowPaint)
         borderPaint.color = borderColor
-        borderPaint.strokeWidth = 3f
-        canvas.drawRoundRect(RectF(-52f, -8f, 52f, 160f), 12f, 12f, borderPaint)
+        borderPaint.strokeWidth = 2.5f
+        canvas.drawRoundRect(silhouetteFrame, 12f, 12f, borderPaint)
+
+        cornerPaint.color = borderColor
+        val len = 17f
+        val inset = 3f
+        val corners = Path().apply {
+            moveTo(-52f + inset, -8f + len); lineTo(-52f + inset, -8f + inset); lineTo(-52f + len, -8f + inset)
+            moveTo(52f - len, -8f + inset); lineTo(52f - inset, -8f + inset); lineTo(52f - inset, -8f + len)
+            moveTo(-52f + inset, 160f - len); lineTo(-52f + inset, 160f - inset); lineTo(-52f + len, 160f - inset)
+            moveTo(52f - len, 160f - inset); lineTo(52f - inset, 160f - inset); lineTo(52f - inset, 160f - len)
+        }
+        canvas.drawPath(corners, cornerPaint)
         canvas.restore()
     }
 }
