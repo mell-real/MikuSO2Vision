@@ -1,8 +1,10 @@
 package com.venice.s2vision
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.PackageInstaller
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -14,6 +16,11 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 
 class MainActivity : Activity() {
 
@@ -65,6 +72,7 @@ class MainActivity : Activity() {
         col.addView(startBtn)
 
         col.addView(button("4 · СТОП") { stop() })
+        col.addView(button("5 · ПРОВЕРИТЬ ОБНОВЛЕНИЯ") { checkForUpdates() })
 
         log = TextView(this).apply {
             setTextColor(Color.parseColor("#B8C4C0"))
@@ -146,6 +154,107 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         note("ESP запущен")
         moveTaskToBack(true)
+    }
+
+    private fun checkForUpdates() {
+        log.text = "Проверяю последнюю сборку GitHub Actions…"
+        Thread {
+            try {
+                val connection = (URL("https://api.github.com/repos/mell-real/MikuSO2Vision/releases/latest")
+                    .openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "MikuSO2Vision-Updater")
+                }
+                val release = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+                connection.disconnect()
+
+                val tag = release.optString("tag_name")
+                val remoteCode = tag.substringAfterLast("-").toLongOrNull()
+                    ?: throw IllegalStateException("Не удалось определить номер версии")
+                val currentCode = if (Build.VERSION.SDK_INT >= 28) {
+                    packageManager.getPackageInfo(packageName, 0).longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                }
+
+                if (remoteCode <= currentCode) {
+                    runOnUiThread { note("Установлена последняя версия (build $currentCode)") }
+                    return@Thread
+                }
+
+                val assets = release.optJSONArray("assets")
+                    ?: throw IllegalStateException("В релизе нет APK")
+                var downloadUrl: String? = null
+                for (i in 0 until assets.length()) {
+                    val asset = assets.getJSONObject(i)
+                    if (asset.optString("name") == "MikuSO2Vision.apk") {
+                        downloadUrl = asset.optString("browser_download_url")
+                        break
+                    }
+                }
+                val apkUrl = downloadUrl ?: throw IllegalStateException("APK не найден в последнем релизе")
+
+                runOnUiThread { note("Найдена версия build $remoteCode. Загружаю APK…") }
+                val download = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    setRequestProperty("User-Agent", "MikuSO2Vision-Updater")
+                }
+                val apk = File(cacheDir, "MikuSO2Vision-update.apk")
+                download.inputStream.use { input ->
+                    FileOutputStream(apk).use { output -> input.copyTo(output) }
+                }
+                download.disconnect()
+                if (!apk.exists() || apk.length() < 1024) {
+                    throw IllegalStateException("Загруженный APK повреждён или пуст")
+                }
+                runOnUiThread {
+                    note("APK загружен. Подготавливаю установку…")
+                    installUpdate(apk)
+                }
+            } catch (e: Exception) {
+                runOnUiThread { note("Ошибка обновления: ${e.message ?: "неизвестная ошибка"}") }
+            }
+        }.start()
+    }
+
+    private fun installUpdate(apk: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                note("Разреши установку неизвестных приложений для MikuSO2Vision и нажми проверку ещё раз.")
+                startActivity(Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                ))
+                return
+            }
+
+            val installer = packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            val sessionId = installer.createSession(params)
+            installer.openSession(sessionId).use { session ->
+                apk.inputStream().use { input ->
+                    session.openWrite("base.apk", 0, apk.length()).use { output ->
+                        input.copyTo(output)
+                        session.fsync(output)
+                    }
+                }
+                val callback = Intent(this, MainActivity::class.java).apply {
+                    action = "com.venice.s2vision.UPDATE_RESULT"
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val pending = PendingIntent.getActivity(this, sessionId, callback, flags)
+                session.commit(pending.intentSender)
+            }
+            note("Обновление передано Android Installer. Подтверди установку в системном окне.")
+        } catch (e: Exception) {
+            note("Не удалось запустить установку: ${e.message ?: "ошибка"}")
+        }
     }
 
     private fun stop() {
