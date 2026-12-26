@@ -83,12 +83,15 @@ class OverlayService : Service() {
     private var lastFrame = 0L
     private var lastAim = 0L
     private var frames = 0L
+    private var imageCallbacks = 0L
+    private var lastNoImageLog = 0L
     private var boxes: List<Pair<Vision.Box, Long>> = emptyList()
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        android.util.Log.i("S2V-CAPTURE", "service onCreate; sdk=${Build.VERSION.SDK_INT}")
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs = getSharedPreferences("cfg", MODE_PRIVATE)
 
@@ -115,8 +118,10 @@ class OverlayService : Service() {
 
         // Android 14+ requires the mediaProjection foreground-service type
         // to be active before getMediaProjection() is called.
+        android.util.Log.i("S2V-CAPTURE", "onStartCommand: resultCodeValid=${rc != -1}, dataPresent=${data != null}, projectionActive=${projection != null}")
         foreground(rc != -1 && data != null)
         if (projection == null && rc != -1 && data != null) startCapture(rc, data)
+        else if (rc == -1 || data == null) android.util.Log.w("S2V-CAPTURE", "capture start skipped: missing projection permission result")
         return START_STICKY
     }
 
@@ -129,8 +134,12 @@ class OverlayService : Service() {
             return
         }
         projection = p
+        android.util.Log.i("S2V-CAPTURE", "MediaProjection created successfully")
         p.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { stopCapture() }
+            override fun onStop() {
+                android.util.Log.w("S2V-CAPTURE", "MediaProjection callback: onStop")
+                stopCapture()
+            }
         }, main)
         buildDisplay(p)
     }
@@ -150,6 +159,7 @@ class OverlayService : Service() {
 
         val r = ImageReader.newInstance(imgW, imgH, PixelFormat.RGBA_8888, 2)
         reader = r
+        android.util.Log.i("S2V-CAPTURE", "ImageReader created: ${imgW}x${imgH}, format=RGBA_8888")
         r.setOnImageAvailableListener({ onFrame(it) }, frameHandler)
 
         display = p.createVirtualDisplay(
@@ -158,11 +168,26 @@ class OverlayService : Service() {
             r.surface, null, frameHandler
         )
 
+        android.util.Log.i("S2V-CAPTURE", "VirtualDisplay creation result: ${display != null}; size=${imgW}x${imgH}")
         main.post { esp?.let { it.imgW = imgW; it.imgH = imgH; it.invalidate() } }
     }
 
     private fun onFrame(r: ImageReader) {
-        val img = runCatching { r.acquireLatestImage() }.getOrNull() ?: return
+        imageCallbacks++
+        val img = try {
+            r.acquireLatestImage()
+        } catch (e: Exception) {
+            android.util.Log.e("S2V-CAPTURE", "acquireLatestImage failed", e)
+            null
+        }
+        if (img == null) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastNoImageLog >= 5000L) {
+                lastNoImageLog = now
+                android.util.Log.w("S2V-CAPTURE", "ImageReader callback without image; callbacks=$imageCallbacks, frames=$frames")
+            }
+            return
+        }
         try {
             val now = SystemClock.elapsedRealtime()
             frames++ // Count every frame received from ImageReader, even if processing fails.
@@ -213,7 +238,7 @@ class OverlayService : Service() {
             }
 
             if (frames % 30 == 0L) {
-                android.util.Log.d("S2V", "frames=$frames boxes=${found.size} img=${imgW}x${imgH}")
+                android.util.Log.i("S2V-CAPTURE", "frames received=$frames; callbacks=$imageCallbacks; image=${img.width}x${img.height}")
             }
         } catch (e: Throwable) {
             android.util.Log.e("S2V", "Frame capture/processing failed", e)
@@ -249,6 +274,7 @@ class OverlayService : Service() {
     }
 
     private fun teardownDisplay() {
+        android.util.Log.i("S2V-CAPTURE", "teardown display; frames=$frames, callbacks=$imageCallbacks")
         reader?.setOnImageAvailableListener(null, null)
         reader?.close()
         reader = null
@@ -257,6 +283,7 @@ class OverlayService : Service() {
     }
 
     private fun stopCapture() {
+        android.util.Log.i("S2V-CAPTURE", "stopCapture requested")
         teardownDisplay()
         runCatching { projection?.stop() }
         projection = null
@@ -751,6 +778,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        android.util.Log.i("S2V-CAPTURE", "service onDestroy; frames=$frames, callbacks=$imageCallbacks")
         stopCapture()
         imgThread?.quitSafely()
         imgThread = null
