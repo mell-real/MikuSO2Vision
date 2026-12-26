@@ -59,7 +59,7 @@ class LogoView(
             c.drawBitmap(logo, null, dst, bmpPaint)
             c.restoreToCount(save)
         } else {
-            c.drawText("S2", cx, cy + txt.textSize / 3f, txt)
+            c.drawText("M", cx, cy + txt.textSize / 3f, txt)
         }
 
         c.drawCircle(cx, cy, r, ring)
