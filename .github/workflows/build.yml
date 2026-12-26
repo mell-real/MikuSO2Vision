@@ -1,5 +1,17 @@
-name: build
-on: [push, workflow_dispatch]
+name: MikuSO2Vision Android build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -15,5 +27,5 @@ jobs:
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: S2Vision-apk
+          name: MikuSO2Vision-debug-apk
           path: app/build/outputs/apk/debug/*.apk
