@@ -2,8 +2,12 @@ package com.venice.s2vision
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -17,12 +21,17 @@ class LogoView(
     private val onTap: () -> Unit
 ) : View(ctx) {
 
+    private val logo: Bitmap? = runCatching {
+        BitmapFactory.decodeResource(resources, R.drawable.miku_so2_logo)
+    }.getOrNull()
+
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xC4101014.toInt() }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 4f
         color = 0xFF38E0A0.toInt()
     }
+    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF38E0A0.toInt()
         textSize = 44f
@@ -40,9 +49,20 @@ class LogoView(
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy) - 8f
+
         c.drawCircle(cx, cy, r, bg)
+
+        if (logo != null) {
+            val save = c.save()
+            c.clipPath(android.graphics.Path().apply { addCircle(cx, cy, r - 2f, android.graphics.Path.Direction.CW) })
+            val dst = RectF(cx - r, cy - r, cx + r, cy + r)
+            c.drawBitmap(logo, null, dst, bmpPaint)
+            c.restoreToCount(save)
+        } else {
+            c.drawText("S2", cx, cy + txt.textSize / 3f, txt)
+        }
+
         c.drawCircle(cx, cy, r, ring)
-        c.drawText("S2", cx, cy + txt.textSize / 3f, txt)
     }
 
     @SuppressLint("ClickableViewAccessibility")
