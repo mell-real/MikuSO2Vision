@@ -359,14 +359,16 @@ class OverlayService : Service() {
 
     private fun buildMenu(): View {
         val dm = resources.displayMetrics
-        val side = (min(dm.widthPixels, dm.heightPixels) * 0.62f).toInt()
+        // 4:3 menu: keep it compact enough for portrait screens while preserving a wide layout.
+        val menuWidth = (min(dm.widthPixels, dm.heightPixels) * 0.88f).toInt()
+        val menuHeight = (menuWidth * 3f / 4f).toInt()
 
         val root = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(side, side)
+            layoutParams = LinearLayout.LayoutParams(menuWidth, menuHeight)
             background = GradientDrawable().apply {
                 cornerRadius = 28f
-                setColor(0xF2101014.toInt())
-                setStroke(2, COLOR_PRESETS[0])
+                setColor(0xF208080A.toInt())
+                setStroke(2, 0xFFFF354D.toInt())
             }
             setPadding(20, 16, 20, 16)
         }
@@ -381,7 +383,7 @@ class OverlayService : Service() {
 
         col.addView(TextView(this).apply {
             text = "MIKUSO2VISION"
-            setTextColor(COLOR_PRESETS[0])
+            setTextColor(0xFFFF354D.toInt())
             textSize = 16f
             setPadding(0, 0, 0, 10)
         })
@@ -396,10 +398,10 @@ class OverlayService : Service() {
                 text = tabs[i]
                 textSize = 13f
                 setPadding(20, 8, 20, 8)
-                setTextColor(if (i == menuTab) COLOR_PRESETS[0] else 0xFFB8C4C0.toInt())
+                setTextColor(if (i == menuTab) Color.WHITE else 0xFFB8B8BE.toInt())
                 background = GradientDrawable().apply {
                     cornerRadius = 14f
-                    setColor(if (i == menuTab) 0xFF1E2A26.toInt() else Color.TRANSPARENT)
+                    setColor(if (i == menuTab) 0xFF8F1728.toInt() else Color.TRANSPARENT)
                 }
                 setOnClickListener {
                     menuTab = i
@@ -412,7 +414,7 @@ class OverlayService : Service() {
         val preview = MaskPreviewView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (side * 0.30f).toInt()
+                (menuHeight * 0.24f).toInt()
             )
             bitmap = maskBitmap
         }
@@ -463,33 +465,101 @@ class OverlayService : Service() {
     }
 
     private fun fillEspTab(c: LinearLayout) {
-        c.addView(hint("ESP отображает найденные цветовые области поверх экрана. Начни с выбора цвета и включённого RGB-режима."))
-        c.addView(sectionTitle("Внешний вид"))
-        c.addView(toggle("Показывать ESP", "espOn", true) { on ->
+        c.addView(hint("ESP отображает найденные цветовые области поверх экрана. Выбери цвет и настрой диапазон RGB."))
+
+        // Main controls and RGB tuning stay side by side.
+        val columns = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.05f)
+            setPadding(0, 0, 10, 0)
+        }
+        val right = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.95f)
+            setPadding(10, 10, 10, 10)
+            background = GradientDrawable().apply {
+                cornerRadius = 14f
+                setColor(0xFF151518.toInt())
+                setStroke(1, 0xFF8F1728.toInt())
+            }
+        }
+
+        left.addView(sectionTitle("Внешний вид"))
+        left.addView(toggle("Показывать ESP", "espOn", true) { on ->
             esp?.visibility = if (on) View.VISIBLE else View.GONE
         })
-        c.addView(toggle("Линии до центра", "lines", true) { on ->
+        left.addView(toggle("Линии до центра", "lines", true) { on ->
             esp?.lines = on
             esp?.invalidate()
         })
-        c.addView(slider("Толщина", "thick", 1, 10, 3) { v ->
+        left.addView(slider("Толщина", "thick", 1, 10, 3) { v ->
             esp?.thickness = v.toFloat()
             esp?.invalidate()
         })
-        c.addView(colorPicker("Цвет рамок", "colorIdx") { col ->
+        left.addView(colorPicker("Цвет рамок", "colorIdx") { col ->
             esp?.color = col
             esp?.invalidate()
         })
-        c.addView(sectionTitle("Распознавание цвета"))
-        c.addView(hint("RGB задаёт диапазоны красного, зелёного и синего. Если переключить режим, используются параметры HSV ниже."))
-        c.addView(toggle("Использовать RGB", "useRgb", true) { })
-        c.addView(slider("R мин", "rMin", 0, 255, 180) { })
-        c.addView(slider("R макс", "rMax", 0, 255, 255) { })
-        c.addView(slider("G мин", "gMin", 0, 255, 0) { })
-        c.addView(slider("G макс", "gMax", 0, 255, 140) { })
-        c.addView(slider("B мин", "bMin", 0, 255, 0) { })
-        c.addView(slider("B макс", "bMax", 0, 255, 100) { })
-        c.addView(slider("Мин. площадь", "minArea", 100, 5000, 1500) { })
+        left.addView(slider("Мин. площадь", "minArea", 100, 5000, 1500) { })
+
+        right.addView(TextView(this).apply {
+            text = "RGB • ДИАПАЗОН"
+            setTextColor(0xFFFF354D.toInt())
+            textSize = 11f
+            setPadding(0, 0, 0, 8)
+        })
+        val rgbSwatch = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 34
+            ).apply { bottomMargin = 8 }
+            background = GradientDrawable().apply {
+                cornerRadius = 8f
+                setColor(Color.rgb(
+                    (prefs.getInt("rMin", 180) + prefs.getInt("rMax", 255)) / 2,
+                    (prefs.getInt("gMin", 0) + prefs.getInt("gMax", 140)) / 2,
+                    (prefs.getInt("bMin", 0) + prefs.getInt("bMax", 100)) / 2
+                ))
+                setStroke(1, Color.WHITE)
+            }
+        }
+        right.addView(rgbSwatch)
+        val rgbSummary = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            setPadding(0, 0, 0, 6)
+        }
+        right.addView(rgbSummary)
+
+        fun updateRgbPreview() {
+            val r0 = prefs.getInt("rMin", 180)
+            val r1 = prefs.getInt("rMax", 255)
+            val g0 = prefs.getInt("gMin", 0)
+            val g1 = prefs.getInt("gMax", 140)
+            val b0 = prefs.getInt("bMin", 0)
+            val b1 = prefs.getInt("bMax", 100)
+            val sample = Color.rgb((r0 + r1) / 2, (g0 + g1) / 2, (b0 + b1) / 2)
+            (rgbSwatch.background as? GradientDrawable)?.setColor(sample)
+            rgbSummary.text = "R $r0–$r1\nG $g0–$g1\nB $b0–$b1"
+        }
+        right.addView(toggle("RGB активен", "useRgb", true) { })
+        right.addView(slider("R мин", "rMin", 0, 255, 180) { updateRgbPreview() })
+        right.addView(slider("R макс", "rMax", 0, 255, 255) { updateRgbPreview() })
+        right.addView(slider("G мин", "gMin", 0, 255, 0) { updateRgbPreview() })
+        right.addView(slider("G макс", "gMax", 0, 255, 140) { updateRgbPreview() })
+        right.addView(slider("B мин", "bMin", 0, 255, 0) { updateRgbPreview() })
+        right.addView(slider("B макс", "bMax", 0, 255, 100) { updateRgbPreview() })
+        updateRgbPreview()
+
+        columns.addView(left)
+        columns.addView(right)
+        c.addView(columns)
+
+        c.addView(sectionTitle("Распознавание HSV"))
+        c.addView(hint("HSV используется, когда RGB-режим выключен."))
         c.addView(slider("H мин", "hMin", 0, 180, 0) { })
         c.addView(slider("H макс", "hMax", 1, 180, 20) { })
         c.addView(slider("S мин", "sMin", 0, 255, 150) { })
@@ -510,7 +580,7 @@ class OverlayService : Service() {
         c.addView(sectionTitle("Статистика"))
         c.addView(TextView(this).apply {
             text = "Кадров: $frames"
-            setTextColor(0xFFB8C4C0.toInt())
+            setTextColor(Color.WHITE)
             textSize = 12f
             setPadding(0, 4, 0, 4)
         })
@@ -533,14 +603,14 @@ class OverlayService : Service() {
 
     private fun sectionTitle(title: String): TextView = TextView(this).apply {
         text = title.uppercase()
-        setTextColor(COLOR_PRESETS[0])
+        setTextColor(0xFFFF354D.toInt())
         textSize = 11f
         setPadding(0, 14, 0, 4)
     }
 
     private fun hint(message: String): TextView = TextView(this).apply {
         text = message
-        setTextColor(0xFF9BA8A4.toInt())
+        setTextColor(0xFFB8B8BE.toInt())
         textSize = 11f
         setPadding(0, 2, 0, 12)
     }
