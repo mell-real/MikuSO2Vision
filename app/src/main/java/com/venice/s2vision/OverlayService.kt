@@ -113,14 +113,21 @@ class OverlayService : Service() {
         else
             @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_DATA)
 
+        // Android 14+ requires the mediaProjection foreground-service type
+        // to be active before getMediaProjection() is called.
+        foreground(rc != -1 && data != null)
         if (projection == null && rc != -1 && data != null) startCapture(rc, data)
-        foreground()
         return START_STICKY
     }
 
     private fun startCapture(rc: Int, data: Intent) {
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val p = runCatching { mpm.getMediaProjection(rc, data) }.getOrNull() ?: return
+        val p = try {
+            mpm.getMediaProjection(rc, data)
+        } catch (e: Exception) {
+            android.util.Log.e("S2V", "MediaProjection initialization failed", e)
+            return
+        }
         projection = p
         p.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() { stopCapture() }
@@ -158,6 +165,7 @@ class OverlayService : Service() {
         val img = runCatching { r.acquireLatestImage() }.getOrNull() ?: return
         try {
             val now = SystemClock.elapsedRealtime()
+            frames++ // Count every frame received from ImageReader, even if processing fails.
             if (now - lastFrame < prefs.getInt("interval", 60)) return
             lastFrame = now
 
@@ -180,7 +188,6 @@ class OverlayService : Service() {
                 maskBitmap
             )
             bmp.recycle()
-            frames++
 
             boxes = found.map { it to now }
             esp?.boxes = boxes
@@ -208,7 +215,8 @@ class OverlayService : Service() {
             if (frames % 30 == 0L) {
                 android.util.Log.d("S2V", "frames=$frames boxes=${found.size} img=${imgW}x${imgH}")
             }
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            android.util.Log.e("S2V", "Frame capture/processing failed", e)
         } finally {
             img.close()
         }
@@ -254,7 +262,7 @@ class OverlayService : Service() {
         projection = null
     }
 
-    private fun foreground() {
+    private fun foreground(requireProjectionType: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             if (nm.getNotificationChannel(CH) == null) {
@@ -269,7 +277,7 @@ class OverlayService : Service() {
             .build()
 
         if (Build.VERSION.SDK_INT >= 29) {
-            val type = if (projection != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
+            val type = if (requireProjectionType || projection != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
             if (runCatching { startForeground(NID, n, type) }.isFailure) startForeground(NID, n)
         } else {
             startForeground(NID, n)
