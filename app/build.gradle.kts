@@ -11,8 +11,8 @@ android {
         applicationId = "com.venice.s2vision"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+        versionName = "1.0.${providers.gradleProperty("versionCode").orNull ?: "1"}"
 
         setProperty("archivesBaseName", "MikuSO2Vision-v$versionName")
     }
