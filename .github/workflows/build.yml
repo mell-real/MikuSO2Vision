@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-build-${{ github.ref }}
@@ -24,8 +24,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: gradle assembleDebug --no-daemon
+      - run: gradle assembleDebug --no-daemon -PversionCode=${{ github.run_number }}
+      - name: Prepare APK for update channel
+        run: cp app/build/outputs/apk/debug/app-debug.apk MikuSO2Vision.apk
       - uses: actions/upload-artifact@v4
         with:
           name: MikuSO2Vision-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: MikuSO2Vision.apk
+      - name: Publish latest APK release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: MikuSO2Vision build #${{ github.run_number }}
+          make_latest: true
+          files: MikuSO2Vision.apk
