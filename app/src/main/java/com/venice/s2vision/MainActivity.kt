@@ -221,14 +221,44 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun openUnknownSourcesSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return true
+
+        val appSpecific = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:$packageName")
+        )
+        return try {
+            startActivity(appSpecific)
+            true
+        } catch (_: Exception) {
+            try {
+                // Some vendor Android settings apps ignore the package-specific URI.
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+                true
+            } catch (_: Exception) {
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                    note("Открыл сведения о приложении. Если переключателя нет, найди «Установка неизвестных приложений» в настройках Android.")
+                    true
+                } catch (e: Exception) {
+                    note("Не удалось открыть настройки установки APK: ${e.message ?: "экран недоступен"}")
+                    false
+                }
+            }
+        }
+    }
+
     private fun installUpdate(apk: File) {
         try {
             if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-                note("Разреши установку неизвестных приложений для MikuSO2Vision и нажми проверку ещё раз.")
-                startActivity(Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:$packageName")
-                ))
+                note("Открой разрешение «Установка неизвестных приложений» для MikuSO2Vision, включи его и повтори проверку.")
+                openUnknownSourcesSettings()
                 return
             }
 
